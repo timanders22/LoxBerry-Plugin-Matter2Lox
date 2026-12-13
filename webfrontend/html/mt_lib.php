@@ -4846,7 +4846,7 @@ function mt_ansage_flanke($anlass, $gestoert, $name = '', $frist = 0, $jetzt = n
  *  - ein leerer Wert ('') ueberschreibt keinen bestehenden; er bleibt und wird
  *    genannt (bis 0.9.53 nur beim Aktionstoken);
  *  - die Datei traegt jetzt auch die Einstellungen und den Zugang der
- *    Matter-Bridge (bridge.json, bridge_zugang.json; Regeln/05 und CLAUDE.md
+ *    Matter-Bridge (bridge.json, bridge_zugang.json; Regeln/05 und Hausregeln
  *    Paragraph 9: Zugangsdaten gehoeren in die Sicherung). Die Fabric und die
  *    Kopplungsdaten der Bridge bleiben draussen - sie haben eigene Knoepfe;
  *  - "Einstellungen zurueckspielen" wirkt nur mit dem Haken des Moduls;

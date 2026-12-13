@@ -11,6 +11,12 @@ nimmt umgekehrt Schaltbefehle von Loxone entgegen.
 > Deshalb 0.9.x und nicht 1.0.0. Was sich nur an einer echten Anlage messen
 > lässt, steht am Ende dieser Datei unter *Was nicht geprüft ist*.
 
+## Neu in 0.9.61
+
+- Gemeinsames Sprachmodul 1.5.1 (Beitrag von Liver64, AWM-Abfuhr PR #4): Ist das Plugin Sonos4Lox auf demselben LoxBerry installiert und sind dort Zonen eingerichtet, wird die Sonos-Zone (Sprachausgabe und weitere Ausgabeziele) aus einer Liste gewählt statt von Hand eingetippt. Ohne Sonos4Lox bleibt das Eingabefeld. Ein gespeicherter Zonenname, den Sonos4Lox nicht mehr kennt, bleibt erhalten und wählbar.
+- Interne Verweise in Kommentaren vereinheitlicht; am Verhalten ändert sich nichts.
+- In der Oberfläche fehlte an einzelnen Stellen das Leerzeichen zwischen zwei Angaben, weil PHP den Zeilenumbruch hinter `?>` verschluckt (etwa „Zustandaus“ statt „Zustand aus“); berichtigt.
+
 ## Neu in 0.9.59
 
 - **Berichtigt – reservierte Namen unter `haus/tuer/` (Entscheidung des Hausherrn 23.11.2026):** Bisher ging ein Kontaktsensor oder Türschloss namens „Zaehler“ (auch „Zähler“) oder „Anbieter“ als `haus/tuer/zaehler/offen` bzw. `haus/tuer/anbieter/…` hinaus – auf der Ebene, auf der die Anbieter ihr Lebenszeichen (`haus/tuer/zaehler/<anbieter>`) und ihre Kennung (`haus/tuer/<name>/anbieter`) senden. Solche Namen werden jetzt abgewiesen und gemeldet, nicht umbenannt: Fiele ein Thema eines Geräts auf `zaehler` oder `anbieter`, geht von diesem Gerät unter `haus/tuer/` nichts hinaus, das Protokoll nennt es einmal, und der Reiter *Test* zeigt die neue Zeile „Trägt eine Tür oder ein Schloss einen Namen, der unter haus/tuer/ reserviert ist?“ rot. Abhilfe: das Gerät umbenennen (Reiter *Geräte anlernen*); danach gilt der neue Name. Der Name ist kein Feld der Einstellungen, sondern steht im Gerät – beim Speichern gibt es deshalb nichts zu beanstanden.

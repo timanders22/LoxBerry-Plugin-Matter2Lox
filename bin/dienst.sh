@@ -164,7 +164,7 @@ ordner_anlegen() {
     mkdir -p "$PDATA" "$PLOG" 2>/dev/null
 }
 
-# Ein Schutz faellt geschlossen aus (CLAUDE.md 4): wer aus einem Pruefarchiv
+# Ein Schutz faellt geschlossen aus (Hausregeln 4): wer aus einem Pruefarchiv
 # oder einem ausgepackten Archiv startet, schriebe in die laufende Anlage -
 # unter einem Ordnernamen, den niemand gewollt hat.
 nicht_installiert() {
@@ -215,7 +215,7 @@ dienste_suchen() {
 # Die Uhr wird gemessen, nicht angenommen: liefert "date" nichts (unter Last
 # kann ein fork scheitern), rechnete die Schale mit einer leeren Zeichenkette,
 # das Alter wuerde negativ, die Bedingung fiele durch, und der Dienst startete
-# mitten in der Aktualisierung. Ein Schutz faellt geschlossen aus (CLAUDE.md
+# mitten in der Aktualisierung. Ein Schutz faellt geschlossen aus (Hausregeln
 # Punkt 4): ohne Uhr gilt die Marke. Vorbild: Chromecast4lox 1.3.11,
 # cron/cron.05min und daemon/daemon.
 marke_gilt() {

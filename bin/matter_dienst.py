@@ -4619,7 +4619,7 @@ def main() -> int:
         print(json.dumps(themen_selbstauskunft(), ensure_ascii=False))
         return 0
     # VOR log_einrichten(): das legt den Logordner an. Ein Schutz faellt
-    # geschlossen aus (CLAUDE.md 4) - auch "--selbsttest" aus einem
+    # geschlossen aus (Hausregeln 4) - auch "--selbsttest" aus einem
     # Pruefarchiv schreibt nichts in die Anlage (Faelle P1, P2, P5).
     if not LBHOME_GEFUNDEN:
         print("[FEHL] Es wurde kein LoxBerry-Wurzelverzeichnis gefunden: $LBHOMEDIR ist "

@@ -1569,7 +1569,7 @@ function mt_pruefungen()
     $zeilen[] = mt_pruefzeile($fb[0], mt_t('TEST.F_FABRIC'), $fb[1]);
 
     // Die Marke "Aktualisierung laeuft" - zu jeder Regel gehoert das
-    // Werkzeug, das sie findet (CLAUDE.md Punkt 6). Liegt sie, startet
+    // Werkzeug, das sie findet (Hausregeln Punkt 6). Liegt sie, startet
     // kein Weg den Dienst; dann soll man das hier sehen und nicht raten.
     $um = mt_upgrade_marke();
     if ($um[0]) {

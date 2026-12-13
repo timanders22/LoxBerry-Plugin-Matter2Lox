@@ -2060,7 +2060,7 @@ if ($mt_eigener) {
     <button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="fabric_wh" value="1"><?= mt_e(mt_t('EINST.K_FW')) ?></button>
   </div>
 </form>
-<div class="sm-hilfe"><?= mt_t('EINST.FABRIC_ZURUECK') ?>
+<div class="sm-hilfe"><?= mt_t('EINST.FABRIC_ZURUECK') ?>&#32;
 <span class="sm-mono">docker stop <?= mt_e(mt_container_name($mt_cfg)) ?> &amp;&amp; tar -xzf matter-fabric-....tar.gz -C <?= mt_e($mt_p['fabric']) ?> &amp;&amp; docker start <?= mt_e(mt_container_name($mt_cfg)) ?></span></div>
 </details>
 
