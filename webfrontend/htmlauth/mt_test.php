@@ -71,6 +71,7 @@ function mt_pruef_formulare()
         return array(-1, sprintf(mt_t('TEST.A_REITER_UNBEKANNT'), mt_e($datei)));
     }
     $t = (string) @file_get_contents($datei);
+    $t = str_replace('mt_ansage_form_html(mt_fmt()', '', $t);
     /* M18 (0.9.44, Pruefbericht; Hausform Chromecast C14): je Formular gezaehlt, nicht ueber die ganze Datei. Jeder
      * Block von <form bis zum naechsten </form> traegt genau ein mt_fmt(), und keins steht ausserhalb. Bis 0.9.43
      * wurden nur die Summen verglichen - ein Merkmal hinter </form> fiel nicht auf, solange ein anderes Formular
@@ -414,13 +415,13 @@ function mt_pruef_reiter()
     }
     $t = (string) @file_get_contents($datei);
 
-    // Positivliste: die Zeichenkette zwischen "'/^tab-(" und ")$/'".
+    // Positivliste: die Zeichenkette zwischen "'/^tab-(" und ")\z/'".
     // Bewusst mit strpos statt einem Ausdruck: ein Suchausdruck, der zu viel
     // trifft, ist hier schon einmal teuer geworden.
     $liste = array();
     $a = strpos($t, "'/^tab-(");
     if ($a !== false) {
-        $b = strpos($t, ")\$/'", $a);
+        $b = strpos($t, ")\\z/'", $a);
         if ($b !== false) {
             $liste = explode('|', substr($t, $a + 8, $b - $a - 8));
         }
@@ -485,7 +486,7 @@ function mt_pruef_vorgaben()
     }
     preg_match_all('/"([a-z_0-9]+)"\s*:/', substr($t, $a, $b - $a), $m);
     $dienst = array_values(array_unique($m[1]));
-    $ober = array_keys(mt_vorgaben());
+    $ober = array_values(array_diff(array_keys(mt_vorgaben()), array('schaubild', 'tts', 'ansage_regeln', 'ansage_haken', 'ansage_token_herkunft', 'ansage_aus_datei', 'meldung')));     // liest nur die Oberflaeche
     sort($dienst);
     sort($ober);
     if (!$dienst) {
@@ -1182,6 +1183,7 @@ function mt_pruef_verwaltungsweg()
     $ep = mt_endpunkt_datei();
     $py = is_file($dienst) ? (string) @file_get_contents($dienst) : '';
     $php = is_file($ep) ? (string) @file_get_contents($ep) : '';
+    $lib = (string) @file_get_contents((new ReflectionFunction('mt_steuern'))->getFileName());
     if ($py === '' || $php === '') {
         return array(-1, sprintf(mt_t('TEST.A_VW_FEHL'), mt_e($py === '' ? $dienst : $ep)));
     }
@@ -1201,7 +1203,7 @@ function mt_pruef_verwaltungsweg()
     if ($paare !== $paare_soll) {
         $maengel[] = 'VERWALTUNGSBEFEHLE: ' . ($paare ? implode(', ', $paare) : '-');
     }
-    if (!preg_match('/in_array\(\$mt_roh_cluster, array\(([0-9, ]+)\), true\)/', $php, $m)
+    if (!preg_match('/in_array\(\$mt_roh_cluster, array\(([0-9, ]+)\), true\)/', $lib, $m)
             || array_diff(array('60', '62'), array_map('trim', explode(',', $m[1])))) {
         $maengel[] = 'Rohweg-Sperre (Endpunkt)';
     }
@@ -1589,6 +1591,8 @@ function mt_pruefungen()
 
     $fo = mt_pruef_formulare();
     $zeilen[] = mt_pruefzeile($fo[0], mt_t('TEST.F_FORMULARE'), $fo[1]);
+    list($sb_ok, $sb_satz) = schaubild_pruefzeile(require __DIR__ . '/schaubild_linie.php');
+    $zeilen[] = mt_pruefzeile($sb_ok, mt_t('SCHAUBILD.PRUEFUNG'), mt_e($sb_satz));
 
     // 0.9.39: Kopplungscode im Protokoll (F1), Sperren (Entscheidung 9), QR-Bild.
     $cp = mt_pruef_codes_protokoll();
@@ -1620,6 +1624,11 @@ function mt_pruefungen()
     $dn = mt_pruef_dns($cfg);
     if ($dn !== null) {
         $zeilen[] = mt_pruefzeile($dn[0], mt_t('TEST.F_DNS'), $dn[1]);
+    }
+    $mt_zm = mt_br_miniserver($cfg);
+    if ($mt_zm !== null && $mt_zm['tls'] !== null) {
+        list($mt_zs, $mt_zt) = mstls_pruefzeile($mt_zm['host'], $mt_zm['port'], $mt_zm['tls'], $mt_zm['wahl'] === 2, 'mt_t');
+        $zeilen[] = mt_pruefzeile($mt_zs, mt_t('MSTLS.PRUEF'), mt_e($mt_zt));
     }
     $ul = mt_pruef_umleitung();
     if ($ul !== null) {

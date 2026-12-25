@@ -11,6 +11,17 @@ nimmt umgekehrt Schaltbefehle von Loxone entgegen.
 > Deshalb 0.9.x und nicht 1.0.0. Was sich nur an einer echten Anlage messen
 > lässt, steht am Ende dieser Datei unter *Was nicht geprüft ist*.
 
+## Neu in 0.9.62
+
+- **Neuer Reiter „Schaubild“:** Er zeigt jedes Matter-Gerät als Karte mit Zustand, Messwerten und dem Anfang seiner Themen in Loxone. An der Karte lassen sich Schalter, Helligkeit, Behang und Sollwert bedienen; ein Schloss nur nach ausdrücklicher Bestätigung und nur, wenn „Schlösser schalten zulassen“ gesetzt ist. Schalten ist dort ab Werk aus; der Probelauf zeigt auch so, was gesendet würde und was es aufhielte. Darunter stehen die letzten 20 Befehle mit Herkunft und Ergebnis.
+- **Neu – Zertifikat des Miniservers:** Ist die Verbindung zum Miniserver verschlüsselt, prüft auch die Anmeldeprüfung im Reiter *Bridge* jetzt dessen Zertifikat: anerkannte Stelle und Loxone-Name des Miniservers. Lässt es sich nicht prüfen, verbindet sie wie bisher und meldet es im Protokoll und im Reiter *Test*. Wer das nicht will, wählt unter *Verbindung zum Miniserver* „verschlüsselt, nur mit geprüftem Zertifikat“; dann verbindet sie in diesem Fall nicht. Die Matter-Bridge selbst prüft das Zertifikat wie bisher immer.
+- **Berichtigt:** Der Text zum Kontakt nannte „1 = offen“. Matter meldet 1 für „geschlossen“; die gesendeten Werte ändern sich nicht. Wer den Wert aus der Liste nach diesem Text in Loxone eingebunden hat, prüft bitte die Richtung.
+- **Berichtigt:** Die Testzeile „Führen Oberfläche und Dienst dieselben Vorgabewerte?“ war rot, weil sie Einstellungen verlangte, die der Dienst nicht liest.
+- **Berichtigt:** Zwei weitere Testzeilen waren rot, ohne dass etwas fehlte: die zum Schutzmerkmal der Formulare und die zur Sperre von Fabrics und Kopplungsfenster. Gesperrt waren beide.
+- Beschriftungen sind mit ihrem Eingabefeld verbunden: Ein Klick auf den Text setzt den Cursor in das Feld, und ein Vorleseprogramm nennt es.
+- Kommt ein Eingabewert als Liste statt als Text, antwortet das Plugin mit „400“ und einer Erklärung statt mit einer PHP-Meldung.
+- Reiter *Test*: Ist ein Eintrag der Sprachausgabe ungültig, nennt die Prüfzeile ihn samt Grund. Bisher stand dort nur, dass die Ansage aus ist.
+
 ## Neu in 0.9.61
 
 - Gemeinsames Sprachmodul 1.5.1 (Beitrag von Liver64, AWM-Abfuhr PR #4): Ist das Plugin Sonos4Lox auf demselben LoxBerry installiert und sind dort Zonen eingerichtet, wird die Sonos-Zone (Sprachausgabe und weitere Ausgabeziele) aus einer Liste gewählt statt von Hand eingetippt. Ohne Sonos4Lox bleibt das Eingabefeld. Ein gespeicherter Zonenname, den Sonos4Lox nicht mehr kennt, bleibt erhalten und wählbar.

@@ -2,7 +2,7 @@
 /**
  * Matter to Loxone - Bedienoberflaeche
  *
- * Reiter: Einstellungen | Geraete anlernen | Bridge | MQTT |
+ * Reiter: Einstellungen | Schaubild | Geraete anlernen | Bridge | MQTT |
  *         Einbindung in Loxone | Test | Logdateien
  * 0.9.42: Reiter "Bridge (Loxone -> Alexa/Google/Apple)" - die Matter-Bridge
  * (Beta, ab Werk aus), die Gegenrichtung zu "Geraete anlernen".
@@ -82,7 +82,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '') === 'G
 /* Aktiver Reiter. Die Positivliste MUSS jeden Reiter enthalten - fehlt einer,
  * ist er sichtbar und anklickbar, aber nach jedem Absenden springt die Seite
  * zurueck auf Einstellungen. */
-$mt_muster = '/^tab-(settings|commission|bridge|mqtt|loxone|test|log)$/';
+$mt_muster = '/^tab-(settings|schaubild|commission|bridge|mqtt|loxone|test|log)\z/';
 $mt_tab = 'tab-settings';
 
 $mt_meldungen = array();
@@ -125,6 +125,16 @@ if (isset($_POST['activetab']) && is_string($_POST['activetab'])
 
 $mt_testausgabe = '';
 $mt_post = (isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '') === 'POST';
+
+/* Schaubild (schaubild.php, schaubild_linie.php) */
+$mt_sb = require __DIR__ . '/schaubild_linie.php';
+$mt_sb_felder = '<input data-role="none" type="hidden" name="fmt" value="' . mt_e(mt_formtoken()) . '"><input data-role="none" type="hidden" name="activetab" value="tab-schaubild">';
+if (!$mt_post) { schaubild_abruf($mt_sb, $mt_sb_felder); }
+if ($mt_post && isset($_POST['action']) && $_POST['action'] === 'schaubild') {
+    list($mt_sb_ok, $mt_sb_satz) = schaubild_absenden($mt_sb, $_POST);
+    if ($mt_sb_ok) { $mt_meldungen[] = mt_e($mt_sb_satz); } else { $mt_fehler[] = mt_e($mt_sb_satz); }
+    $mt_tab = 'tab-schaubild';
+}
 
 /* ==================================================================
  * DIE HANDLER STEHEN VOR lbheader() - DAS IST BAUVORSCHRIFT
@@ -982,7 +992,7 @@ if ($mt_post && isset($_POST['test'])) {
         $mt_fehler[] = mt_e($mt_text);
     }
     $mt_tnr = isset($_POST['test_geraet']) && is_string($_POST['test_geraet'])
-        && preg_match('/^[0-9]{1,3}$/', $_POST['test_geraet']) ? (int) $_POST['test_geraet'] : 0;
+        && preg_match('/^[0-9]{1,3}\z/', $_POST['test_geraet']) ? (int) $_POST['test_geraet'] : 0;
     if ($mt_tw === 'fenster' && $mt_stand === 1 && $mt_tdaten !== null) {
         $mt_hcfg = mt_config();
         $mt_bauart = (string) $mt_hcfg['eigener_container'] === '1'
@@ -1033,7 +1043,7 @@ if ($mt_post && isset($_POST['containerlog'])) {
  * DIESES Geraets ab (auch die unter haus/tuer/) und liest nach; andere
  * Geraete bleiben unberuehrt. Die Meldung sagt, was der Broker bestaetigt. */
 if ($mt_post && isset($_POST['geraet_leeren'])) {
-    $mt_gnr = is_string($_POST['geraet_leeren']) && preg_match('/^[1-9][0-9]{0,2}$/', $_POST['geraet_leeren'])
+    $mt_gnr = is_string($_POST['geraet_leeren']) && preg_match('/^[1-9][0-9]{0,2}\z/', $_POST['geraet_leeren'])
         ? (int) $_POST['geraet_leeren'] : 0;
     if ($mt_gnr === 0 || !in_array($mt_gnr, mt_geraetenummern(), true)) {
         $mt_fehler[] = mt_t('EINST.GERAET_LEEREN_UNBEKANNT');
@@ -1201,7 +1211,7 @@ if ($mt_post && isset($_POST['br_zugang'])) {
     }
     $mt_tab = 'tab-bridge';
 }
-/* 0.9.53 (Punkt G2): Verbindung zum Miniserver - tls 'auto' (wie LoxBerry), 0 oder 1. Der Wert steht in
+/* 0.9.53 (Punkt G2): Verbindung zum Miniserver - tls 'auto' (wie LoxBerry), 0, 1 oder 2. Der Wert steht in
  * matter2lox.json (Sicherung, Vervollstaendigen), wirkt aber nur auf die Bridge: nur sie spricht den Miniserver an
  * (mt_br_miniserver()). Ein anderer Wert wird abgewiesen und bleibt im Feld sichtbar (Regeln/04 X-2). Eine Aenderung
  * startet eine laufende eigene Bridge neu (bridge_neustart schreibt ihre Konfiguration neu); eine angehaltene bleibt
@@ -1209,7 +1219,7 @@ if ($mt_post && isset($_POST['br_zugang'])) {
 if ($mt_post && isset($_POST['br_verbindung'])) {
     $mt_cfg = mt_config();
     $mt_troh = isset($_POST['tls']) && is_string($_POST['tls']) ? $_POST['tls'] : null;
-    $mt_tneu = $mt_troh === 'auto' ? 'auto' : ($mt_troh === '0' ? 0 : ($mt_troh === '1' ? 1 : null));
+    $mt_tneu = $mt_troh === 'auto' ? 'auto' : (in_array($mt_troh, array('0', '1', '2'), true) ? (int) $mt_troh : null);
     if ($mt_tneu === null) {
         $mt_fehler[] = mt_t('EINST.FEHLER_TLS');
         $mt_eingaben = mt_eingaben_sammeln('br_verbindung', array('tls'));
@@ -1248,7 +1258,7 @@ if ($mt_post && (isset($_POST['br_pruefen']) || !empty($mt_bpruefen))) {
     if ($mt_berg === 'ok') {
         $mt_meldungen[] = sprintf(mt_t('BRIDGE.T_OK'), (int) $mt_bzahl);
     } else {
-        $mt_fehler[] = mt_t('BRIDGE.T_' . strtoupper($mt_berg));
+        $mt_fehler[] = mt_t($mt_berg === 'streng' ? 'MSTLS.E_STRENG' : 'BRIDGE.T_' . strtoupper($mt_berg));
     }
     $mt_tab = 'tab-bridge';
 }
@@ -1654,7 +1664,14 @@ if ($mt_rahmen) {
 .sm-pre { background: #f4f4f4; border: 1px solid #ccc; padding: 10px; font-size: 0.85em;
     overflow: auto; margin: 8px 0; white-space: pre-wrap; }
 .sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; }
+.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sm-knopfreihe form > label, .sm-knopfreihe form > input { align-self: center; }
+@media (max-width: 640px) {
+    .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; flex-shrink: 1; }
+    .sm-wrap select[data-role], .sm-wrap textarea[data-role], .sm-wrap input[data-role] { max-width: 100%; box-sizing: border-box; }
+    .sm-wrap label { white-space: normal; }
+    .sm-wrap code, .sm-wrap .sm-mono { overflow-wrap: anywhere; }
+}
 .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn {
     flex: 0 0 auto; min-width: 250px; text-align: center; display: inline-flex;
     align-items: center; justify-content: center; line-height: 1.25;
@@ -1687,6 +1704,12 @@ if ($mt_rahmen) {
 .sm-fehler { border: 1px solid #ef9a9a; background: #ffebee; border-radius: 6px;
     padding: 10px 12px; margin: 12px 0; font-size: 0.9em; }
 /* Ein beanstandetes Feld nach der Umleitung (X-2, Regeln/04). */
+.sm-wrap select {
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%234f7d17' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center;
+    padding-right: 32px; cursor: pointer; }
+.sm-tbl select { padding-right: 28px; background-position: right 7px center; }
 .sm-wrap input.sm-beanstandet { border: 2px solid #c62828 !important; background: #fff5f5 !important; }
 .sm-an  { color: #1a7f1a; font-weight: 700; }
 .sm-aus { color: #b00000; font-weight: 700; }
@@ -1805,6 +1828,7 @@ if ($mt_rahmen) {
 ?>
 <div class="sm-tabs">
 	<a class="sm-tab<?= $mt_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings" href="index.php?form=settings"><?= mt_e(mt_t('REITER.EINSTELLUNGEN')) ?></a>
+	<a class="sm-tab<?= $mt_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" data-ziel="tab-schaubild" href="index.php?form=schaubild"><?= mt_e(mt_t('SCHAUBILD.REITER')) ?></a>
 	<a class="sm-tab<?= $mt_tab === 'tab-commission' ? ' sm-active' : '' ?>" data-ziel="tab-commission" href="index.php?form=commission"><?= mt_e(mt_t('REITER.ANLERNEN')) ?></a>
 	<a class="sm-tab<?= $mt_tab === 'tab-bridge' ? ' sm-active' : '' ?>" data-ziel="tab-bridge" href="index.php?form=bridge"><?= mt_e(mt_t('REITER.BRIDGE')) ?></a>
 	<a class="sm-tab<?= $mt_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" data-ziel="tab-mqtt" href="index.php?form=mqtt"><?= mt_e('MQTT') ?></a>
@@ -2308,6 +2332,12 @@ $mt_geraet_feld = function ($id, $formular) use ($mt_geraete) {
     return $h . '</select>';
 };
 ?>
+<!-- ================= Reiter: Schaubild ================= -->
+<div class="sm-seite<?= $mt_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" id="tab-schaubild">
+<h2><?= mt_e(mt_t('SCHAUBILD.REITER')) ?></h2>
+<?= schaubild_reiter_html($mt_sb, $mt_sb_felder) ?>
+</div>
+
 <!-- ================= Reiter: Geraete anlernen ================= -->
 <div class="sm-seite<?= $mt_tab === 'tab-commission' ? ' sm-active' : '' ?>" id="tab-commission">
 <h2><?= mt_e(mt_t('ANLERN.H_TITEL')) ?></h2>
@@ -2754,7 +2784,7 @@ if ($mt_fz) { ?>
 $mt_tgesp = array_key_exists('tls', $mt_cfg) ? $mt_cfg['tls'] : 'auto';
 $mt_tzeig = mt_eingabe('br_verbindung', 'tls', is_int($mt_tgesp) ? (string) $mt_tgesp : (is_string($mt_tgesp) ? $mt_tgesp : (string) json_encode($mt_tgesp)));
 $mt_tzeig = is_string($mt_tzeig) ? $mt_tzeig : '';
-$mt_twahl = array('auto' => 'BRIDGE.TLS_AUTO', '0' => 'BRIDGE.TLS_AUS', '1' => 'BRIDGE.TLS_EIN');
+$mt_twahl = array('auto' => 'BRIDGE.TLS_AUTO', '0' => 'BRIDGE.TLS_AUS', '1' => 'BRIDGE.TLS_EIN', '2' => 'MSTLS.OPT_STRENG');
 if ($mt_brms !== null && $mt_brms['tls'] === null) { ?>
 <div class="sm-fehler"><?= mt_e(mt_t('EINST.FEHLER_TLS')) ?></div>
 <?php } elseif ($mt_brms !== null && $mt_brms['widerspruch']) { ?>
@@ -2777,6 +2807,7 @@ if ($mt_brms !== null && $mt_brms['tls'] === null) { ?>
 <?php } ?>
     </select>
     <div class="sm-hilfe"><?= mt_t('BRIDGE.H_TLS') ?></div>
+    <div class="sm-hilfe"><?= mt_e(mt_t('MSTLS.HINWEIS')) ?></div>
   </div>
   <div class="sm-legende"><span><i class="sm-punkt sm-b-aktion"></i> <?= mt_t('LEGENDE.AKTION') ?></span></div>
   <div class="sm-knopfreihe">
@@ -4013,6 +4044,7 @@ if ($mt_fenster || $mt_brcodes) { ?>
 	beobachte('mt-vorgang-br', 'mt-vorgang-br-stand', 'tab-bridge', 'bridge');
 })();
 </script>
+<script src="beschriftung.js?v=<?= (int) @filemtime(__DIR__ . '/beschriftung.js') ?>" defer></script>
 <?php
 if ($mt_rahmen) {
     LBWeb::lbfooter();

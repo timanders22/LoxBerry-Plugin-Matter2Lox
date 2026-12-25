@@ -296,15 +296,15 @@ function mt_br_lb_https(array $m)
  * Miniserver der LoxBerry-Einstellungen, nicht die Vorgabe 8080 von matterbridge-loxone.
  *
  * Verbindungsart aus der Einstellung tls (matter2lox.json): 'auto' = TLS genau dann, wenn der LoxBerry https sagt
- * (mt_br_lb_https()); 1 immer, 0 nie; jeder andere Wert wird nicht gedeutet (tls null, basis leer - die Aufrufer
+ * (mt_br_lb_https()); 1 und 2 immer, 0 nie; jeder andere Wert wird nicht gedeutet (tls null, basis leer - die Aufrufer
  * verbinden dann nicht). Port bei TLS Porthttps (fehlt oder ungueltig: 443), sonst Port (fehlt oder keine Zahl: 80).
  * Bis 0.9.52 galt hier immer Port und http: ein Miniserver ab Firmware 17.3 leitet http mit 308 auf eine https-Adresse
  * um (am Geraet gemessen 11.11.2026), und weder der curl-Weg noch der Ersatzweg folgen ihr (gemessen
  * Pruefung-Matter2Lox-0.9.53/messung_308_vorher.txt).
  *
  * Zwei Adressen bei TLS (Entscheidung der Hauptsitzung 12.11.2026, Weg 2): die Testanmeldung in PHP geht wie das
- * Dashboard 0.9.44 zur IP aus Ipaddress, verschluesselt, das Zertifikat aber nicht beglaubigt (an der rohen IP zeigt
- * der Miniserver ein selbstsigniertes) - nur so laesst sich die Seriennummer lernen, aus der der Name entsteht. Der
+ * Dashboard zur IP aus Ipaddress; das Zertifikat prueft ms_tls.php (seit 0.9.62). So laesst sich die Seriennummer
+ * lernen, aus der der Name entsteht. Der
  * Bridge-Container (matterbridge-loxone, Node.js prueft das Zertifikat) bekommt den Cloud-Namen
  * <ip-mit-bindestrichen>.<seriennummer>.dyndns.loxonecloud.com (container_host). Fehlt die Seriennummer oder ist die
  * Adresse keine IPv4, ist container_host leer und tls_host_grund nennt den Grund - nie still die IP.
@@ -335,7 +335,7 @@ function mt_br_miniserver($cfg = null)
             continue;
         }
         $lb_https = mt_br_lb_https($m);
-        $tls = mt_wert_tls($wahl) === '' ? ($wahl === 'auto' ? $lb_https : $wahl === 1) : null;
+        $tls = mt_wert_tls($wahl) === '' ? ($wahl === 'auto' ? $lb_https : ($wahl === 1 || $wahl === 2)) : null;
         if ($tls === true) {
             $roh = isset($m['Porthttps']) && is_scalar($m['Porthttps']) ? trim((string) $m['Porthttps']) : '';
             $port = (preg_match('/^[0-9]{1,5}$/', $roh) && (int) $roh >= 1 && (int) $roh <= 65535) ? (int) $roh : 443;
@@ -510,7 +510,7 @@ function mt_br_verbindung_melden($ms)
     if ($ms['tls'] === null) {
         $gemeldet = true;
         mt_log('Bridge: Die Einstellung "Verbindung zum Miniserver" (tls) hat den ungueltigen Wert '
-               . mt_kurz((string) json_encode($ms['wahl']), 40) . '; erlaubt sind auto, 0 und 1. Es wird nicht verbunden.');
+               . mt_kurz((string) json_encode($ms['wahl']), 40) . '; erlaubt sind auto, 0, 1 und 2. Es wird nicht verbunden.');
         return true;
     }
     if ($ms['widerspruch']) {
@@ -543,21 +543,24 @@ function mt_br_umleitung_melden()
 
 /** Ein HTTP-GET. Rueckgabe array(code, rumpf, fehler, location); code 0 = keine Antwort. Einer Umleitung wird nie
  *  gefolgt (Regeln/03, beide Abrufwege gleich); seit 0.9.53 kommt ihr Ziel als vierter Wert mit (Punkt G4). Bei https
- *  wird verschluesselt, das Zertifikat aber nicht beglaubigt (Begruendung an mt_br_miniserver()). */
-function mt_br_http($url, array $kopf, $frist)
+ *  prueft ms_tls.php das Zertifikat; mit $streng wird ungeprueft nicht verbunden (fehler 'streng'). */
+function mt_br_http($url, array $kopf, $frist, $streng = false)
 {
-    $tls = stripos((string) $url, 'https://') === 0;
+    $weg = mstls_weg($url, $streng);
+    if (($satz = mstls_satz($weg['stand'], $streng)) !== '') {
+        mt_log('Bridge: ' . $satz);
+    }
+    if ($weg['fehler'] !== '') {
+        return array(0, '', $weg['fehler'], '');
+    }
     if (function_exists('curl_init')) {
-        $ch = curl_init($url);
+        $ch = curl_init($weg['url']);
         curl_setopt_array($ch, array(
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => (int) $frist,
             CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => $kopf,
             CURLOPT_FOLLOWLOCATION => false,
         ));
-        if ($tls) {
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        }
+        curl_setopt_array($ch, $weg['curl']);
         $body = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $ort = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
@@ -569,7 +572,7 @@ function mt_br_http($url, array $kopf, $frist)
     $ctx = stream_context_create(array('http' => array(
         'method' => 'GET', 'header' => implode("\r\n", $kopf), 'timeout' => (int) $frist,
         'ignore_errors' => true, 'follow_location' => 0,
-    ), 'ssl' => array('verify_peer' => false, 'verify_peer_name' => false)));
+    ), 'ssl' => $weg['ssl']));
     $body = @file_get_contents($url, false, $ctx);
     $code = 0;
     /* Hausform (C7): die Funktion ab 8.4, darunter die Variable ueber ihren
@@ -598,7 +601,7 @@ function mt_br_http($url, array $kopf, $frist)
  * Die einmalige Testanmeldung (Entwurf 3.9): GENAU EIN Abruf von
  * data/LoxAPP3.json mit Basic-Kopf, nie beim Seitenaufbau, nur auf Knopfdruck.
  * Rueckgabe array(ergebnis, Zahl der Bausteine) mit ergebnis
- * ok | leer | kein_ms | netz | abgelehnt | gesperrt | http | form.
+ * ok | leer | kein_ms | netz | streng | abgelehnt | gesperrt | http | form.
  * Ein Netzfehler aendert den Merker nicht (kein Fehlversuch gezaehlt).
  */
 function mt_br_testanmeldung()
@@ -618,8 +621,11 @@ function mt_br_testanmeldung()
         return array('tls', 0);
     }
     $url = $ms['basis'] . '/data/LoxAPP3.json';
-    list($code, $roh, , $ort) = mt_br_http($url, array('Accept: application/json',
-        'Authorization: Basic ' . base64_encode($z['benutzer'] . ':' . $z['kennwort'])), 15);
+    list($code, $roh, $netz, $ort) = mt_br_http($url, array('Accept: application/json',
+        'Authorization: Basic ' . base64_encode($z['benutzer'] . ':' . $z['kennwort'])), 15, $ms['wahl'] === 2);
+    if ($netz === 'streng') {
+        return array('streng', 0);
+    }
     $merk = array('ok' => 0, 'ts' => time(), 'zugang_ts' => (int) $z['geaendert'], 'ergebnis' => '', 'anzahl' => 0);
     if ($code === 0) {
         mt_log('Bridge: Testanmeldung - Miniserver ' . $ms['basis'] . ' nicht erreichbar (zaehlt nicht als Fehlversuch).');

@@ -133,8 +133,11 @@
  * die Befehlsbruecke; die Antworten sind byte-gleich die bis 0.9.43.
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen();
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 require_once __DIR__ . '/mt_lib.php';
+schaubild_band_http('aktion', array('geraet', 'knoten', 'endpunkt', 'wert', 'x', 'y'), mt_lesende_aktionen());
 header('Content-Type: text/plain; charset=utf-8');
 
 /* Der unangemeldete Bereich darf NICHTS anlegen.
@@ -212,6 +215,7 @@ if ($mt_soll === '') {
  * hash_equals). Welche Aktion das Lesetoken oeffnet, entscheidet sich erst
  * nach der Weissliste unten. */
 $mt_token_art = mt_token_art($mt_cfg, $mt_ist);
+schaubild_band_frei($mt_token_art !== '');
 if ($mt_token_art === '') {
     http_response_code(403);
     echo $mt_selftest ? "SELFTEST;OK=0;ERR=TOKEN\n" : "FEHLER;OK=0;GRUND=TOKEN\n";

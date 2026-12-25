@@ -5,7 +5,9 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
  * 18.11.2026). Liegt neben dieser Datei und schuetzt sich gegen doppeltes Laden; Beschreibung dieser Linie:
  * mt_sicherung_beschreibung(). */
 require_once __DIR__ . '/sicherung.php';
+require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/haus_bereiche.php';     // gemeinsame Bereiche unter haus/ (Praefix-Welle, Regeln/07)
+require_once __DIR__ . '/ms_tls.php';
 /**
  * Matter to Loxone - gemeinsame Bibliothek
  *
@@ -186,69 +188,6 @@ function mt_paths()
     return $p;
 }
 
-/**
- * Die Fassung - aus EINER Quelle, der plugin.cfg.
- *
- * Keine Konstante im Code: die pflegt niemand mit. fassung_setzen.py kennt
- * die drei .cfg und die README, sonst nichts. parse_ini_file() scheitert an
- * der plugin.cfg, weil die mit '#' kommentiert und PHPs INI-Zerleger nur ';'
- * kennt - deshalb die Kommentarzeilen vorher heraus.
- */
-function mt_fassung()
-{
-    /* NEU: zuerst LoxBerry selbst fragen.
-     *
-     * Am Geraet gemessen (07.09.2026): plugininstall.pl liest die
-     * plugin.cfg aus dem Auspackordner und loescht sie danach -
-     * installiert wird sie NIRGENDWOHIN. Eine Fassungsfunktion, die nur
-     * Dateien kennt, gibt auf jeder Installation eine leere Zeichenkette
-     * zurueck; im Arbeitsordner faellt das nie auf, weil dort der
-     * Archivfall der Kandidatenliste immer trifft.
-     *
-     * LBSystem::pluginversion() (loxberry_system.php:403) liest die
-     * plugindatabase.json und ist die Auskunft von LoxBerry selbst.
-     * Die Dateikandidaten darunter bleiben stehen - sie tragen den
-     * Auspackordner, und der ist der Pruefstand. */
-    if (class_exists('LBSystem', false)
-        && method_exists('LBSystem', 'pluginversion')) {
-        /* Ueber den Ordnernamen fragen (Regeln/03): ohne Argument haengt die
-         * Antwort am ersten eingebundenen Skript - am Geraet gemessen
-         * 17.09.2026: aus einem fremden Einstieg (php -r) NULL, mit dem
-         * Ordnernamen die installierte Fassung. Installiert liegt diese Datei
-         * unter webfrontend/html(auth)/plugins/<ordner>/. */
-        $aus = @LBSystem::pluginversion(basename(__DIR__));
-        if ($aus !== null && trim((string) $aus) !== '') {
-            return trim((string) $aus);
-        }
-    }
-    static $v = null;
-    if ($v !== null) {
-        return $v;
-    }
-    $v = '';
-    $p = mt_paths();
-    /* Der Pfad in der Anlage nur MIT Wurzel. Bis 0.9.28 wurde er auch mit
-     * leerer Wurzel gebildet - aus dem ausgepackten Archiv also
-     * /data/system/install/... ab der Laufwerkswurzel (in WSL gemessen
-     * 25.09.2026, Pruefung-Matter2Lox-0.9.29, Fall P2). */
-    $kandidaten = array(dirname(dirname(__DIR__)) . '/plugin.cfg');
-    if ($p['home'] !== '') {
-        array_unshift($kandidaten, $p['home'] . '/data/system/install/' . $p['plugin'] . '/plugin.cfg');
-    }
-    foreach ($kandidaten as $kand) {
-        if (!is_file($kand)) {
-            continue;
-        }
-        $roh = (string) @file_get_contents($kand);
-        $d = @parse_ini_string(preg_replace('/^[ \t]*#.*$/m', '', $roh), true, INI_SCANNER_RAW);
-        if (is_array($d) && isset($d['PLUGIN']['VERSION'])) {
-            $v = trim((string) $d['PLUGIN']['VERSION']);
-            break;
-        }
-    }
-    return $v;
-}
-
 /** Voreinstellungen. Muessen zu VORGABEN in bin/matter_dienst.py passen. */
 function mt_vorgaben()
 {
@@ -273,6 +212,7 @@ function mt_vorgaben()
         'wlan_passwort'     => '',
         'thread_dataset'    => '',
         'thread_br'         => '',
+        'schaubild'         => schaubild_vorgaben(),
         'sendetakt'         => 2,
         'herzschlag'        => 60,
         'mqtt_nur'          => '',
@@ -1445,7 +1385,7 @@ function mt_upgrade_marke()
         return array(0, -1);
     }
     $roh = trim((string) @file_get_contents($f));
-    if ($roh === '' || !ctype_digit($roh)) {
+    if ($roh === '' || !preg_match('/^[0-9]+\z/', $roh)) {
         // Unlesbar: sie gilt nicht (dieselbe Entscheidung wie in
         // dienst.sh) - gesagt wird es trotzdem, Alter -2.
         return array(0, -2);
@@ -4404,6 +4344,17 @@ function mt_ansage_vorgaben()
     return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('ausfall' => 1), 'meldung' => meld_vorgaben(mt_meld_haken_vorgabe(), mt_meld_haken_vorgabe()), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
 }
 
+/** Der Satz, warum ein Schluessel der Sprachansagen nicht gilt (nie ein Wert); ohne Kennung des Moduls der allgemeine Satz. */
+function mt_ansage_warum($k, $w)
+{
+    $g = '';
+    if ($k === 'tts' && is_array($w)) { ansage_wert_pruefen(ansage_sicherung_bereinigen($w), $g, mt_ansage_modi()); }
+    if ($k === 'ansage_regeln' && is_array($w)) { ansage_regeln_wert($w, $g); }
+    if ($g === '') { return mt_t('ANSAGEPLUGIN.M_FEHL'); }
+    $t = ansage_kennung_text($g, mt_ansage_k());
+    return strpos($t, $k . '.') === 0 ? $t : $k . ': ' . $t;
+}
+
 /** Wertpruefung fuer die Sprachansagen: null = nicht meine Schluessel, sonst tauglich ja/nein. */
 function mt_ansage_wert($k, $w)
 {
@@ -4898,7 +4849,7 @@ function mt_sicherung_beschreibung()
                           * abgewiesen (wie bis 0.9.53). Gemessen am Block der DATEI ($roh), denn Regel 3 des Moduls
                           * setzt ein leeres Feld vorher auf den geltenden Wert. */
                          if (ansage_sicherung_mangel($roh) || mt_ansage_wert('tts', ansage_sicherung_bereinigen($w)) !== true) {
-                             return 'tts: ' . mt_t('ANSAGEPLUGIN.M_FEHL');
+                             return mt_e(mt_ansage_warum('tts', $w));
                          }
                          return '';
                      },
@@ -4909,6 +4860,7 @@ function mt_sicherung_beschreibung()
         'ansage_regeln' => sicherung_block(array_keys(ansage_regeln_vorgaben())),
         'ansage_haken'  => sicherung_block(array_keys(mt_ansage_anlaesse())),
         'meldung'       => meld_sicherung_knoten(mt_ansage_anlaesse(), mt_meld_k()),     // 0.9.59
+        'schaubild'     => schaubild_sicherung_knoten(array('t' => 'mt_t')),
         // Die Matter-Bridge: zwei eigene Dateien (0600), in der Sicherung als Teile (mt_sicherung_bridge*()). Der Merker
         // namen_setzen reist nicht mit (mt_sicherung_teile()); traegt eine Datei ihn, verwirft das Modul ihn mit Namen.
         'bridge'        => sicherung_block(array('bridge_ein'), array('auswahl' => sicherung_offen())),
@@ -4935,7 +4887,7 @@ function mt_sicherung_beschreibung()
         'teile_jetzt' => array('bridge' => 'mt_br_cfg', 'bridge_zugang' => 'mt_sicherung_zugang_jetzt'),
         'pruefen' => function ($k, $w) {
             $a = mt_ansage_wert($k, $w);
-            if ($a !== null) { return $a ? '' : mt_e($k) . ': ' . mt_t('ANSAGEPLUGIN.M_FEHL'); }
+            if ($a !== null) { return $a ? '' : mt_e(mt_ansage_warum((string) $k, $w)); }
             $g = mt_wert_pruefen((string) $k, $w);
             return $g === '' ? '' : sprintf(mt_t('EINST.SICH_WERT'), mt_e($k), $g);
         },
@@ -5201,12 +5153,12 @@ function mt_zahlgrenzen()
                  'herzschlag' => array(0, 3600));
 }
 
-/** Ist tls ein erlaubter Wert? '' oder der Grund (0.9.53, Punkt G1). Nur genau 'auto', 0 und 1 - kein true, kein "1",
+/** Ist tls ein erlaubter Wert? '' oder der Grund (0.9.53, Punkt G1). Nur genau 'auto', 0, 1 und 2 - kein true, kein "1",
  *  kein 1.0 (dieselbe Regel wie db_wert_tls() im Dashboard 0.9.44). Gilt fuer das Formular, das Zurueckspielen einer
  *  Sicherung und mt_br_miniserver(). */
 function mt_wert_tls($w)
 {
-    return ($w === 'auto' || $w === 0 || $w === 1) ? '' : mt_t('EINST.FEHLER_TLS');
+    return ($w === 'auto' || $w === 0 || $w === 1 || $w === 2) ? '' : mt_t('EINST.FEHLER_TLS');
 }
 
 /** Die Haken der Konfiguration - dieselbe Liste wie HAKEN im Dienst. */
@@ -5254,6 +5206,9 @@ function mt_wert_pruefen($schluessel, $wert)
      * Zeichenkette darunter (sonst gaelte "1" wie 1 und true wie 1). */
     if ($schluessel === 'tls') {
         return mt_wert_tls($wert);
+    }
+    if ($schluessel === 'schaubild') {
+        return implode(' ', array_map(function ($x) { return schaubild_t($x, array('t' => 'mt_t')); }, schaubild_block_pruefen($wert)));
     }
     /* 1. Am Eingang: taugt der Wert ueberhaupt fuer eine Konfigurationsdatei? */
     if (!is_scalar($wert) || is_bool($wert)) {
@@ -6714,7 +6669,7 @@ function mt_endpunkt_zuletzt()
 {
     $f = mt_paths()['datadir'] . '/endpunkt_zuletzt';
     $w = @is_file($f) ? trim((string) @file_get_contents($f)) : '';
-    return ctype_digit($w) ? max(0, time() - (int) $w) : -1;
+    return preg_match('/^[0-9]+\z/', $w) === 1 ? max(0, time() - (int) $w) : -1;
 }
 
 /* ------------------------------------------------------------------
@@ -6749,7 +6704,7 @@ function mt_bb_protokoll($stufe, $text)
  * Abrufe ohne Warten (E5), Schloesser mit der Wartezeit der Konfiguration (die Schlossbremse merkt nur, was
  * ausgefuehrt ist). Rueckgabe array(bool ok, string grund).
  */
-function mt_bb_tun($aktion, array $teile, $wert)
+function mt_bb_tun($aktion, array $teile, $wert, $quelle = 'mqtt')
 {
     $aktion = (string) $aktion;
     $cfg = mt_config(false);
@@ -6757,7 +6712,7 @@ function mt_bb_tun($aktion, array $teile, $wert)
     if ($marke[0] === 1) {
         return array(false, 'AKTUALISIERUNG');
     }
-    if ($aktion === 'entsperren' && empty($cfg['befehle_mqtt_entsperren'])) {
+    if ($quelle === 'mqtt' && $aktion === 'entsperren' && empty($cfg['befehle_mqtt_entsperren'])) {
         return array(false, 'ENTSPERREN_MQTT_AUS');
     }
     if (mt_ok_endpunkt(mt_loxone(), $cfg) !== 1) {
@@ -6781,7 +6736,7 @@ function mt_bb_tun($aktion, array $teile, $wert)
         $e['wert'] = $wert;
     }
     $warten = ($aktion === 'sperren' || $aktion === 'entsperren') ? null : 0;
-    $r = mt_steuern($e, $cfg, 'mqtt', $warten);
+    $r = mt_steuern($e, $cfg, $quelle, $warten);
     if ($r['ok'] === 1 || $r['ok'] === 2) {
         return array(true, '');
     }
