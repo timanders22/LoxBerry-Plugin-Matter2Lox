@@ -137,6 +137,7 @@ PLOG="$LBHOMEDIR/log/plugins/$PNAME"
 PCONFIG="$LBHOMEDIR/config/plugins/$PNAME"
 PID="$PDATA/dienst.pid"
 SOLL="$PDATA/soll_laufen"
+GESCHEITERT="$PDATA/start_gescheitert"
 LOGDATEI="$PLOG/matter2lox.log"
 # Die Ausgabe des Startvorgangs. Siehe starten() - sie darf NICHT in die
 # Logdatei gehen, die Python selbst rotiert.
@@ -162,6 +163,11 @@ MEINE_UID=$(id -u)
 # gelungene Ruecksicherung aus.
 ordner_anlegen() {
     mkdir -p "$PDATA" "$PLOG" 2>/dev/null
+}
+
+start_gescheitert_merken() {
+    ordner_anlegen
+    date +%s 2>/dev/null > "$GESCHEITERT"
 }
 
 # Ein Schutz faellt geschlossen aus (Hausregeln 4): wer aus einem Pruefarchiv
@@ -336,6 +342,7 @@ starten() {
         return 4
     fi
     if laeuft; then
+        rm -f "$GESCHEITERT" "$PDATA.upgrade_anfang/merker/"*
         echo "laeuft bereits (PID $(cat "$PID"))"
         return 0
     fi
@@ -356,7 +363,7 @@ starten() {
     # (Bericht oberflaeche Nr. 7). 3 heisst: nichts getan, weil eine
     # Aktualisierung laeuft; die Oberflaeche sagt es so.
     if marke_gilt; then
-        echo "Eine Aktualisierung dieses Plugins laeuft - jetzt wird nichts gestartet. Lief der Dienst vorher, startet ihn die Installation am Ende selbst; sonst danach erneut starten."
+        echo "Eine Aktualisierung dieses Plugins laeuft - jetzt wird nichts gestartet. Lief der Dienst vorher und wurde er seitdem nicht angehalten, startet ihn die Installation am Ende selbst; sonst danach erneut starten."
         return 3
     fi
     # Erst NACH der Markenpruefung: in der Upgrade-Luecke legt ein Start, der
@@ -370,15 +377,18 @@ starten() {
     if [ -n "$WAISE" ]; then
         echo "$WAISE" > "$PID"
         touch "$SOLL"
+        rm -f "$GESCHEITERT" "$PDATA.upgrade_anfang/merker/"*
         echo "laeuft bereits (PID $WAISE, ohne PID-Datei gefunden)"
         return 0
     fi
     if [ ! -x "$PY" ]; then
         echo "FEHLER: virtuelle Python-Umgebung fehlt ($PY). Plugin neu installieren."
+        start_gescheitert_merken
         return 1
     fi
     if [ ! -f "$SKRIPT" ]; then
         echo "FEHLER: $SKRIPT fehlt. Plugin neu installieren."
+        start_gescheitert_merken
         return 1
     fi
     if [ ! -f "$PCONFIG/matter2lox.json" ]; then
@@ -402,12 +412,14 @@ starten() {
     echo $! > "$PID"
     sleep 1
     if laeuft; then
+        rm -f "$GESCHEITERT" "$PDATA.upgrade_anfang/merker/"*
         echo "gestartet (PID $(cat "$PID"))"
         return 0
     fi
     echo "FEHLER: Start fehlgeschlagen - siehe $STARTLOG und $LOGDATEI"
     [ -s "$STARTLOG" ] && tail -n 5 "$STARTLOG"
     rm -f "$PID"
+    start_gescheitert_merken
     return 1
 }
 
@@ -418,7 +430,8 @@ anhalten() {
     # eben angehaltene Dienst lief wieder. Bekommt "stop" die Sperre in 15 s
     # nicht, haelt es trotzdem an: Anhalten darf nie an einer Sperre haengen.
     startsperre_nehmen || true
-    rm -f "$SOLL"
+    rm -f "$SOLL" "$GESCHEITERT"
+    [ -n "${UPGD_LAEUFT:-}" ] || rm -f "$PDATA.upgrade_anfang/merker/"* "$PDATA.upgrade_daten/daten/soll_laufen" "$PDATA.lief"
     # ALLE eigenen Dienste, nicht nur den aus der PID-Datei. Bis 0.9.25
     # endete dieser Weg bei "laeuft nicht", sobald die PID-Datei fehlte -
     # und der Dienst, den purge_installation um seine PID-Datei gebracht
@@ -478,7 +491,7 @@ case "$1" in
         # und die Oberflaeche meldete "Dienst neu gestartet." (Bericht
         # oberflaeche Nr. 7).
         if marke_gilt; then
-            echo "Eine Aktualisierung dieses Plugins laeuft - der Dienst wurde nicht angefasst. Die Installation startet ihn am Ende selbst, wenn er vorher lief."
+            echo "Eine Aktualisierung dieses Plugins laeuft - der Dienst wurde nicht angefasst. Lief er vorher und wurde er seitdem nicht angehalten, startet ihn die Installation am Ende selbst; sonst danach erneut starten."
             exit 3
         fi
         anhalten; sleep 1; starten ;;

@@ -160,6 +160,7 @@ function mt_br_pfade()
         'gesperrt'    => $d . '.bridge_gesperrt.json',
         'anmeldung'   => $d . '.bridge_anmeldung.json',
         'waechter'    => $d . '.bridge_waechter.json',
+        'angehalten'  => $d . '.bridge_angehalten',
         'struktur'    => $d . '.bridge_struktur.json',
         /* 0.9.53: gemessene Seriennummern fuer den Cloud-Namen (TLS des Containers), 0600 */
         'cloudname'   => $d . '.bridge_cloudname.json',
@@ -208,14 +209,48 @@ function mt_br_cfg()
 /** Schreiben mit Zweitschrift neben dem Konfigordner (beide 0600). */
 function mt_br_cfg_speichern($c)
 {
+    return mt_br_schreiben('cfg', array_intersect_key($c, mt_br_vorgaben()));
+}
+
+/** Datei und Zweitschrift schreiben. Laesst sich die Zweitschrift nicht nachziehen, faellt sie weg: sonst kaeme ein
+ *  geloeschter Zugang aus ihr zurueck. */
+function mt_br_schreiben($was, array $daten)
+{
     $f = mt_br_pfade();
-    $c = array_intersect_key($c, mt_br_vorgaben());
-    if (!mt_json_schreiben($f['cfg'], $c, 0600)) {
+    if (!mt_json_schreiben($f[$was], $daten, 0600)) {
         return false;
     }
-    @copy($f['cfg'], $f['cfg_bk']);
-    @chmod($f['cfg_bk'], 0600);
+    if (!mt_json_schreiben($f[$was . '_bk'], $daten, 0600)) {
+        @unlink($f[$was . '_bk']);
+        mt_log_gebremst('zweitschrift_' . $was, 'FEHLER: die Zweitschrift ' . $f[$was . '_bk'] . ' liess sich nicht schreiben.');
+    }
     return true;
+}
+
+/** Verlorene Bridge-Dateien aus ihrer Zweitschrift zurueckholen; ruft nur die angemeldete Seite. */
+function mt_br_heilen()
+{
+    if (mt_paths()['home'] === '' || mt_upgrade_marke()[0] === 1) {
+        return;
+    }
+    $f = mt_br_pfade();
+    foreach (array('cfg', 'zugang') as $was) {
+        $lage = gesund_konfig_lage($f[$was]);
+        if (($lage !== 0 && $lage !== 2) || gesund_konfig_lage($f[$was . '_bk']) !== 1) {
+            continue;
+        }
+        $beiseite = $f[$was] . '.kaputt';
+        if ($lage === 2 && !@rename($f[$was], $beiseite)) {
+            continue;
+        }
+        if ($lage === 2) { @chmod($beiseite, 0600); }
+        if (mt_datei_schreiben($f[$was], (string) @file_get_contents($f[$was . '_bk']), 0600)) {
+            mt_log('Bridge: ' . basename($f[$was]) . ($lage === 2 ? ' war beschaedigt (liegt als .kaputt daneben)' : ' fehlte oder war leer')
+                . ' und wurde aus der Zweitschrift zurueckgeholt.');
+        } elseif ($lage === 2) {
+            @rename($beiseite, $f[$was]);
+        }
+    }
 }
 
 /** Benutzer, Kennwort und das Frontend-Kennwort. Rueckgabe ohne Ausgabe. */
@@ -237,17 +272,10 @@ function mt_br_zugang()
 
 function mt_br_zugang_speichern($z)
 {
-    $f = mt_br_pfade();
-    $z = array(
+    return mt_br_schreiben('zugang', array(
         'benutzer' => (string) $z['benutzer'], 'kennwort' => (string) $z['kennwort'],
         'frontend_kennwort' => (string) $z['frontend_kennwort'], 'geaendert' => (int) $z['geaendert'],
-    );
-    if (!mt_json_schreiben($f['zugang'], $z, 0600)) {
-        return false;
-    }
-    @copy($f['zugang'], $f['zugang_bk']);
-    @chmod($f['zugang_bk'], 0600);
-    return true;
+    ));
 }
 
 /** Das Frontend-Kennwort: einmal erzeugt (32 Zeichen, random_bytes) und nie
@@ -1836,6 +1864,7 @@ function mt_br_vorgang($auftrag, array &$stand)
         }
         $auftrag = 'neustart';
     }
+    if ($auftrag !== 'uebernehmen') { @unlink(mt_br_pfade()['angehalten']); }
     list($ok, $satz) = mt_br_vorbereiten($stand, $ende);
     if (!$ok) {
         return array(0, $satz);
@@ -1909,6 +1938,7 @@ function mt_br_vorgang($auftrag, array &$stand)
     }
     /* Angelegt - auch bei einer Sperre: der alte Container nutzt denselben
      * Zugang und scheiterte genauso. */
+    @unlink(mt_br_pfade()['angehalten']);
     mt_docker('rm -f ' . escapeshellarg($rest_name), 60);
     mt_log('Bridge: neu angelegt als ' . $name . ', alter Container (' . $rest_name . ') entfernt.');
     if ($erg === 'ok') {
@@ -1954,6 +1984,7 @@ function mt_br_anhalten()
     }
     list($ok, $aus) = mt_docker('stop -t 20 ' . escapeshellarg(mt_br_name()), 40);
     mt_log('Bridge: ' . ($ok ? 'angehalten (Knopf).' : 'Anhalten gescheitert.'));
+    if ($ok) { @touch(mt_br_pfade()['angehalten']); }
     return array($ok ? 1 : 0, $ok ? mt_t('BRIDGE.M_ANGEHALTEN') : mt_e(mt_br_log_filter(substr($aus, 0, 300))));
 }
 
@@ -2000,6 +2031,7 @@ function mt_br_abbauen($daten)
         list($ok, $aus) = mt_docker('rm -f ' . escapeshellarg(mt_br_name()), 60);
         $teile[] = $ok ? sprintf(mt_t('BRIDGE.M_ENTFERNT'), mt_e(mt_br_name())) : mt_e(mt_br_log_filter(substr($aus, 0, 200)));
     }
+    @touch($f['angehalten']);
     if ($daten && is_dir($f['ordner'])) {
         list($da, ) = mt_docker('image inspect ' . escapeshellarg(mt_br_abbild()), 30);
         if ($da) {
@@ -2012,6 +2044,7 @@ function mt_br_abbauen($daten)
         $teile[] = is_dir($f['ordner']) ? sprintf(mt_t('BRIDGE.M_DATEN_REST'), mt_e($f['ordner'])) : mt_t('BRIDGE.M_DATEN_WEG');
         @unlink($f['waechter']);
         @unlink($f['fenster']);
+        @unlink($f['angehalten']);
     }
     flock($sperre, LOCK_UN);
     fclose($sperre);
@@ -2067,6 +2100,7 @@ function mt_br_waechter_zaehlen(array $f)
         @unlink($f['waechter']);
         return 'Bridge steht';
     }
+    @unlink($f['angehalten']);
     $w = mt_json_lesen($f['waechter']);
     /* Fenster [seit, jetzt): docker logs --since ist einschliessend, --until
      * ausschliessend; mit ganzen Sekunden ueberlappen zwei Laeufe so nie. */

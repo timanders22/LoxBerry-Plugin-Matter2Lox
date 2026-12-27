@@ -11,6 +11,15 @@ nimmt umgekehrt Schaltbefehle von Loxone entgegen.
 > Deshalb 0.9.x und nicht 1.0.0. Was sich nur an einer echten Anlage messen
 > lässt, steht am Ende dieser Datei unter *Was nicht geprüft ist*.
 
+## Neu in 0.9.63
+
+- **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: die Einstellungen, der Brückendienst und sein Lebenszeichen, die Verbindung zum Matter-Server, ob jedes angelernte Gerät erreichbar ist und, wenn eingeschaltet, ob die Matter-Bridge läuft. Zu sehen ist das in LoxBerry unter *Healthcheck*.
+- Fehlt in der `general.json` die Angabe, ob das MQTT-Gateway von selbst startet (LoxBerry 3.0), gilt es jetzt wie bei LoxBerry selbst als eingeschaltet. Bisher meldete das Plugin dort zu Unrecht, das Gateway sei aus.
+- Gehen die Auswahl oder der Zugang der Matter-Bridge verloren, holt das Öffnen der Seite sie aus der Zweitschrift zurück.
+- Scheitert der Start des Brückendienstes, meldet der Healthcheck „läuft nicht“ statt „angehalten“.
+- Wird eine abgebrochene Aktualisierung wiederholt, etwa nach einem Stromausfall, kommen Einstellungen und Daten auf den Stand davor zurück.
+- Springt die Uhr des LoxBerry während einer Aktualisierung zurück, ruht der Hintergrundlauf trotzdem bis zu ihrem Ende. Bisher konnte er mitten in der Aktualisierung anlaufen.
+
 ## Neu in 0.9.62
 
 - **Neuer Reiter „Schaubild“:** Er zeigt jedes Matter-Gerät als Karte mit Zustand, Messwerten und dem Anfang seiner Themen in Loxone. An der Karte lassen sich Schalter, Helligkeit, Behang und Sollwert bedienen; ein Schloss nur nach ausdrücklicher Bestätigung und nur, wenn „Schlösser schalten zulassen“ gesetzt ist. Schalten ist dort ab Werk aus; der Probelauf zeigt auch so, was gesendet würde und was es aufhielte. Darunter stehen die letzten 20 Befehle mit Herkunft und Ergebnis.

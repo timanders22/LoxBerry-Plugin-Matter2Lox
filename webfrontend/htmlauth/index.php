@@ -101,6 +101,7 @@ $mt_fabrics = null;
  * wird geleert, nur der aktive Reiter bleibt stehen, damit der Bediener
  * nach der Abweisung dort steht, wo er war.
  * ---------------------------------------------------------------- */
+mt_br_heilen();
 $mt_wache = mt_wachposten();
 if ($mt_wache !== '') {
     $mt_reiter_merk = isset($_POST['activetab']) && is_string($_POST['activetab'])

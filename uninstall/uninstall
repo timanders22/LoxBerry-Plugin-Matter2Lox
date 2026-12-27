@@ -48,7 +48,8 @@ case "$3" in
     ''|.|..|*/*) ;;
     *)  if [ -n "$5" ] && [ -d "$5/data/plugins" ] && [ -f "$5/config/system/general.json" ]; then
             for UPGD_R in "$5/data/plugins/$3.upgrade_daten" "$5/data/plugins/$3.upgrade_daten.neu" \
-                          "$5/data/plugins/$3.upgrade_daten.alt"; do
+                          "$5/data/plugins/$3.upgrade_daten.alt" "$5/data/plugins/$3.upgrade_anfang" \
+                          "$5/data/plugins/$3.upgrade_anfang.neu"; do
                 [ -e "$UPGD_R" ] || [ -L "$UPGD_R" ] || continue
                 rm -rf "$UPGD_R"
                 if [ -e "$UPGD_R" ] || [ -L "$UPGD_R" ]; then
@@ -437,6 +438,7 @@ for V in "$BRIDGE.vorher-"*; do
 done
 for BRF in "$BASE/data/plugins/$PDIR.bridge_sicherungen" "$BASE/data/plugins/$PDIR.bridge_gesperrt.json" \
            "$BASE/data/plugins/$PDIR.bridge_anmeldung.json" "$BASE/data/plugins/$PDIR.bridge_waechter.json" \
+           "$BASE/data/plugins/$PDIR.bridge_angehalten" \
            "$BASE/data/plugins/$PDIR.bridge_struktur.json"; do
     if [ -e "$BRF" ] || [ -L "$BRF" ]; then
         rm -rf "$BRF" && echo "<OK> Entfernt: $(basename "$BRF")" \

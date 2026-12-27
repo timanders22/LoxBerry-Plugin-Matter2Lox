@@ -30,6 +30,8 @@
 # [upgrade_daten] upgrade_daten.sh (neben diesem Skript) den ganzen Datenordner.
 UPGD_ORDNER="$3"; UPGD_WURZEL="$5"
 [ -f "$(dirname "$0")/upgrade_daten.sh" ] || { echo "<FAIL> Der Baustein upgrade_daten.sh fehlt neben $(basename "$0") - das Paket ist unvollstaendig, nichts angefasst."; exit 2; }
+# [upgrade_daten] Einstellungen und Dienstmerker festhalten; nach einem abgebrochenen Update zuerst dessen Stand herstellen.
+. "$(dirname "$0")/upgrade_daten.sh" && upgrade_daten_anfang "$UPGD_ORDNER" "$UPGD_WURZEL" "$(dirname "$0")"
 
 mt_ist_wurzel() {
     [ -n "$1" ] && [ -d "$1/config/plugins" ] && [ -d "$1/data/plugins" ] && [ -f "$1/config/system/general.json" ]
@@ -170,7 +172,9 @@ if [ -x "$PBIN/dienst.sh" ]; then
     if "$PBIN/dienst.sh" status >/dev/null 2>&1; then
         LIEF=1
     fi
+    MT_GESCHEITERT=$(cat "$PDATA/start_gescheitert" 2>/dev/null)
     "$PBIN/dienst.sh" stop >/dev/null 2>&1
+    [ -n "$MT_GESCHEITERT" ] && echo "$MT_GESCHEITERT" 2>/dev/null > "$PDATA/start_gescheitert"
 else
     rm -f "$PDATA/soll_laufen" 2>/dev/null
 fi

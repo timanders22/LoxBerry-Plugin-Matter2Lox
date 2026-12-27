@@ -450,7 +450,9 @@ chmod 700 "$PDATA/befehle" 2>/dev/null
 # Er laeuft mit altem Code und ohne PID-Datei; 'dienst.sh stop' sucht seit
 # 0.9.26 argumentweise und findet auch ihn. Danach laeuft genau einer.
 if [ -f "$MARKE" ] && [ -x "$PBIN/dienst.sh" ]; then
+    MT_GESCHEITERT=$(cat "$PDATA/start_gescheitert" 2>/dev/null)
     MT_STOPP=$("$PBIN/dienst.sh" stop 2>&1)
+    [ -n "$MT_GESCHEITERT" ] && echo "$MT_GESCHEITERT" 2>/dev/null > "$PDATA/start_gescheitert"
     case "$MT_STOPP" in
         *angehalten*) echo "<INFO> Ein Dienst lief waehrend der Installation und wurde beendet." ;;
     esac

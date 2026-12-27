@@ -687,6 +687,11 @@ def umrechnen(typ: str, wert):
 # Gesendet wird ueber den UDP-Eingang des Gateways: so braucht das Plugin
 # ueberhaupt keine Broker-Zugangsdaten.
 # ---------------------------------------------------------------------------
+def mt_autostart(w):
+    """Mqtt.Gatewayautostart wie im LoxBerry und in gesund.php: ohne Angabe ein."""
+    return w is None or str(w).strip().lower() in ("", "1", "true", "yes", "on", "enabled", "enable", "check", "checked", "select", "selected")
+
+
 def mqtt_zustand() -> dict:
     gen = json_lesen(LBHOME / "config" / "system" / "general.json")
     m = gen.get("Mqtt") or gen.get("mqtt") or {}
@@ -697,7 +702,7 @@ def mqtt_zustand() -> dict:
         udp = 0
     return {
         "gefunden": bool(m),
-        "autostart": 1 if str(autostart) in ("1", "true", "True") else 0,
+        "autostart": 1 if m and mt_autostart(autostart) else 0,
         "udpport": udp,
         "broker": str(m.get("Brokerhost", m.get("brokerhost", ""))),
         "brokerport": str(m.get("Brokerport", m.get("brokerport", ""))),

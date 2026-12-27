@@ -278,12 +278,14 @@ function mt_json_lesen($pfad)
  */
 function mt_json_schreiben($pfad, $daten, $rechte = null)
 {
+    $json = json_encode($daten, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    return $json !== false && mt_datei_schreiben($pfad, $json, $rechte);
+}
+
+function mt_datei_schreiben($pfad, $json, $rechte = null)
+{
     $ordner = dirname($pfad);
     if (!is_dir($ordner) && !@mkdir($ordner, 0775, true) && !is_dir($ordner)) {
-        return false;
-    }
-    $json = json_encode($daten, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false) {
         return false;
     }
     $tmp = $pfad . '.tmp.' . getmypid();
@@ -340,9 +342,10 @@ function mt_json_schreiben($pfad, $daten, $rechte = null)
 function mt_config($schreiben_erlaubt = true)
 {
     $p = mt_paths();
+    $schreiben_erlaubt = $schreiben_erlaubt && mt_upgrade_marke()[0] !== 1;
     $roh = is_file($p['config']) ? trim((string) @file_get_contents($p['config'])) : '';
 
-    if ($roh !== '' && $roh !== '{}') {
+    if (!in_array($roh, array('', '{}', '[]'), true)) {
         $geprueft = json_decode($roh, true);
         if (is_array($geprueft)) {
             mt_config_lage('ok');
@@ -360,7 +363,7 @@ function mt_config($schreiben_erlaubt = true)
                 @chmod($p['config'] . '.kaputt', 0600);
             }
         }
-    } elseif ($roh === '{}') {
+    } elseif ($roh !== '') {
         mt_config_lage('leer');
     } else {
         mt_config_lage('fehlt');
@@ -515,6 +518,9 @@ function mt_token()
     $cfg = mt_config();
     if (trim((string) $cfg['aktionstoken']) !== '') {
         return (string) $cfg['aktionstoken'];
+    }
+    if (mt_upgrade_marke()[0] === 1) {
+        return '';
     }
     $roh = mt_json_lesen($p['config']);
     if (array_key_exists('aktionstoken', $roh)) {
@@ -1399,6 +1405,12 @@ function mt_dienst_soll()
     return is_file(mt_paths()['datadir'] . '/soll_laufen') ? 1 : 0;
 }
 
+/** Der letzte Startversuch ist gescheitert (Datei von bin/dienst.sh). */
+function mt_start_gescheitert()
+{
+    return is_file(mt_paths()['datadir'] . '/start_gescheitert');
+}
+
 /** $befehl ist 'start', 'stop' oder 'restart'. Rueckgabe: array(ok, Ausgabe) */
 function mt_dienst($befehl)
 {
@@ -1646,7 +1658,7 @@ function mt_mqtt_zustand()
     };
     return array(
         'gefunden'   => 1,
-        'autostart'  => in_array((string) $hol('Gatewayautostart', 'gatewayautostart'), array('1', 'true'), true) ? 1 : 0,
+        'autostart'  => gesund_autostart($hol('Gatewayautostart', 'gatewayautostart')) ? 1 : 0,
         /* Die FASSUNG des MQTT-Gateways, ab Werk 1. Sie entscheidet, was der
          * Anwender eintragen muss: unter V1 jedes Thema von Hand, ab V2
          * erscheint die Themengruppe von selbst in den Subscriptions.
@@ -3444,7 +3456,8 @@ function mt_ct_ampel($cfg = null, $dlage = null)
     }
     $z = mt_zustand();
     if ($pid === 0) {
-        $a['bruecke'] = array('rot', mt_t(mt_dienst_soll() ? 'EINST.A_B_TOT' : 'EINST.A_B_AUS'));
+        $a['bruecke'] = array('rot', !mt_dienst_soll() && mt_start_gescheitert() ? mt_e(gesund_t('DIENST_STEHT'))
+            : mt_t(mt_dienst_soll() ? 'EINST.A_B_TOT' : 'EINST.A_B_AUS'));
     } elseif ($verbunden) {
         $n = count(mt_geraete());
         $al = mt_alter();
@@ -7321,74 +7334,16 @@ function mt_pruef_namen($namen = null, $staemme = null)
 
 /* ---------------- Gateway V2: Selbsttest der Haken (Nachtwelle N8, 0.9.45) ---------------- */
 
-/**
- * Die Abos des MQTT-Gateways V2 aus config/system/subscriptions.json (Subscriptions[].Id je Thema, Noncached):
- * array(Thema => Noncached ja/nein), null = nicht lesbar. Form wie MGiSmart 1.1.28 mg_v2_abos() und Govee 0.9.30
- * gv_mqtt_v2_haken_lage(); die Datei liest mt_v2_haken_lage().
- */
+/** Die angehakten Themen des MQTT-Gateways V2 (gesund.php): Thema => Noncached, null = nicht lesbar. */
 function mt_v2_abos($daten)
 {
-    if (!is_array($daten)) {
-        return null;
-    }
-    $liste = array();
-    foreach (array('Subscriptions', 'subscriptions') as $s) {
-        if (isset($daten[$s]) && is_array($daten[$s])) {
-            $liste = $daten[$s];
-            break;
-        }
-    }
-    $abo = array();
-    foreach ($liste as $e) {
-        if (!is_array($e)) {
-            continue;
-        }
-        $id = '';
-        foreach (array('Id', 'id', 'Topic', 'topic') as $k) {
-            if (isset($e[$k]) && is_string($e[$k])) {
-                $id = $e[$k];
-                break;
-            }
-        }
-        if ($id === '') {
-            continue;
-        }
-        $nc = false;
-        foreach (array('Noncached', 'noncached') as $k) {
-            if (isset($e[$k])) {
-                $nc = ($e[$k] === true || in_array(strtolower(trim((string) $e[$k])), array('1', 'true', 'yes', 'on'), true));
-            }
-        }
-        $abo[$id] = $nc;
-    }
-    return $abo;
+    return gesund_abos($daten);
 }
 
-/**
- * Soll gegen Ist, rein (liest nichts): array(1|0, fehlt[], noncached_fehlt[], noncached_zu_viel[], angehakt, soll).
- * Soll je Zeile array('thema' => volles Thema, 'name' => Gateway-Name, 'noncached' => bool). Noncached wird in
- * beide Richtungen verglichen: fehlt es, reicht das Gateway einen gleichen Wert nicht weiter (nach einem Neustart
- * des Miniservers bliebe der Eingang stehen); steht es zu viel, geht jeder Wert erneut an den Miniserver.
- */
+/** Soll gegen Ist (gesund.php): array(1|0, fehlt, noncached_fehlt, noncached_zu_viel, angehakt, soll). */
 function mt_v2_haken_abgleich(array $soll, array $abo)
 {
-    $fehlt = array();
-    $nc_fehlt = array();
-    $nc_zuviel = array();
-    $da = 0;
-    foreach ($soll as $e) {
-        if (!array_key_exists($e['thema'], $abo)) {
-            $fehlt[] = $e['name'];
-            continue;
-        }
-        $da++;
-        if ($e['noncached'] && !$abo[$e['thema']]) {
-            $nc_fehlt[] = $e['name'];
-        } elseif (!$e['noncached'] && $abo[$e['thema']]) {
-            $nc_zuviel[] = $e['name'];
-        }
-    }
-    return array(($fehlt || $nc_fehlt || $nc_zuviel) ? 0 : 1, $fehlt, $nc_fehlt, $nc_zuviel, $da, count($soll));
+    return gesund_haken_abgleich($soll, $abo);
 }
 
 /**
@@ -7455,10 +7410,69 @@ function mt_v2_haken_lage($cfg = null)
     return array($ok, $txt);
 }
 
+/** Lage fuer den Healthcheck (gesund.php). Schreibt nichts und fragt Docker nicht. */
+function mt_gesund_lage()
+{
+    $c = mt_config(false);
+    $soll = mt_dienst_soll() === 1 || mt_start_gescheitert();
+    $lox = mt_loxone();
+    $bridge = mt_br_cfg()['bridge_ein'] === 1;
+    $z = mt_zustand();
+    $alter = isset($z['herzschlag']) ? max(0, time() - (int) $z['herzschlag']) : -1;
+    $bereit = $soll || $lox || $bridge;
+    $b = array($bereit ? null : gesund_b_einrichten());
+    if ($soll || $lox) {
+        $laeuft = mt_dienst_pid() > 0;
+        $b[] = gesund_b_dienst($soll, $laeuft);
+        if ($laeuft) { $b = array_merge($b, mt_gesund_dienst($c, $lox, $z, $alter, $bridge)); }
+    }
+    if ($bridge) { $b[] = mt_gesund_bridge(); }
+    if ($bereit && !$bridge && empty($c['mqtt_ein']) && !mt_endpunkt_an($c)) { $b[] = array(6, mt_t('GESUND.KEIN_WEG')); }
+    return array('bereit' => $bereit, 'befunde' => $b, 'gut' => gesund_gut('LEBEN', (int) $c['herzschlag'] > 0 ? $alter : -1),
+        'mqtt' => !empty($c['mqtt_ein']) ? 'udp' : '', 'haken' => !empty($c['mqtt_ein']) ? mt_v2_haken_soll($c) : null);
+}
+
+/** Der laufende Brueckendienst: Herzschlag, Verbindung zum Matter-Server, Geraete. */
+function mt_gesund_dienst(array $c, array $lox, array $z, $alter, $bridge)
+{
+    $seit = gesund_dateialter(mt_paths()['datadir'] . '/dienst.pid');
+    $takt = max(0, min(3600, (int) $c['herzschlag']));
+    $still = $takt > 0 ? gesund_b_alter('LEBEN', $alter, max(600, 3 * $takt), null, $seit) : null;
+    if ($still !== null) { return array($still); }
+    if (empty($z['ok']) || empty($lox['ok'])) {
+        $weg = empty($lox['stoerung_seit']) ? $seit : max(0, time() - (int) $lox['stoerung_seit']);
+        // 1800 s wie die Ansage des Ausfalls (matter_dienst.py)
+        $lage = gesund_b_alter('ABRUF', $weg, 1800, 300);
+        return $lage !== null ? array(array($lage[0], sprintf(mt_t('GESUND.SERVER'), gesund_dauer($weg)))) : array();
+    }
+    $geraete = mt_geraete();
+    if (!$geraete) { return $bridge ? array() : array(array(mt_nummern() ? 4 : 6, mt_t('GESUND.KEIN_GERAET'))); }
+    $stumm = array();
+    foreach ($geraete as $nr => $g) {
+        if (empty($g['erreichbar']) && $seit > 600 && (empty($g['zuletzt']) || time() - (int) $g['zuletzt'] > 3600)) {
+            $stumm[] = trim((string) mt_f($g, 'name')) !== '' ? (string) $g['name'] : sprintf(mt_t('BILD.GERAET'), (int) $nr);
+        }
+    }
+    return array(gesund_b_stumm($stumm));
+}
+
+/** Die Bridge: gesperrt oder ohne Lauf des Waechters, der sie jede Minute beobachtet, solange sie laeuft. */
+function mt_gesund_bridge()
+{
+    $f = mt_br_pfade();
+    if (mt_br_gesperrt() !== null) { return array(4, mt_t('GESUND.BRIDGE_GESPERRT')); }
+    if (!is_dir($f['ordner'])) { return gesund_b_einrichten(mt_t('GESUND.BRIDGE')); }
+    $w = mt_json_lesen($f['waechter']);
+    $lage = gesund_b_alter('LAUF', isset($w['bis']) ? max(0, time() - (int) $w['bis']) : -1, 900);
+    if ($lage !== null && is_file($f['angehalten'])) { return array(6, mt_t('GESUND.BRIDGE_AUS')); }
+    return $lage !== null && $lage[0] !== 6 ? array(4, mt_t('GESUND.BRIDGE_STEHT')) : $lage;
+}
+
 /* 0.9.42: die Matter-Bridge (Beta) - eigene Datei neben dieser Bibliothek,
  * damit Oberflaeche, Hintergrundvorgang und Waechter dieselben Funktionen
  * haben. Liegt installiert wie diese Datei unter webfrontend/html/plugins/. */
 require_once __DIR__ . '/mt_bridge.php';
+require_once __DIR__ . '/gesund.php';
 
 if (!function_exists('mt_meld_block')) {
 
