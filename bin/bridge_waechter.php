@@ -36,4 +36,5 @@ if (is_file($mt_p['home'] . '/libs/phplib/loxberry_system.php')) {
     require_once $mt_p['home'] . '/libs/phplib/loxberry_system.php';
 }
 echo mt_br_waechter() . "\n";
+meld_glocke(null, $mt_p['datadir'], $mt_p['home'] . '/libs/phplib/loxberry_log.php');     // was der Webserver nicht annahm
 exit(0);

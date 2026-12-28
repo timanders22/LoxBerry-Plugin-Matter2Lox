@@ -11,6 +11,17 @@ nimmt umgekehrt Schaltbefehle von Loxone entgegen.
 > Deshalb 0.9.x und nicht 1.0.0. Was sich nur an einer echten Anlage messen
 > lässt, steht am Ende dieser Datei unter *Was nicht geprüft ist*.
 
+## Neu in 0.9.64
+
+- **Berichtigt – „seit einer halben Stunde nicht erreichbar“ gleich nach dem Start:** War der Matter-Server kurz vor einem Update, einem Neustart oder dem Anhalten des Dienstes gestört, zählte die ganze Pause als Ausfall mit, und die Ansage samt Meldung an SignalBot kam beim ersten Fehlversuch nach dem Start. Jetzt beginnt die halbe Stunde nach einer Pause von mehr als zehn Minuten neu (bei seltenem Herzschlag nach drei Herzschlägen).
+- Der Healthcheck rechnet ebenso: Kurz nach dem Start des Dienstes ist eine fehlende Verbindung zum Matter-Server ein Hinweis, danach eine Warnung und erst nach einer halben Stunde ein Fehler.
+- **Berichtigt – Dienst angehalten:** Wurde der Dienst mit dem Knopf angehalten, während die Verbindung zum Matter-Server als gestört gemeldet war, blieb eine andauernde Störung nach dem nächsten Start stumm, und nach einer behobenen kam Tage später noch „wieder erreichbar“. Mit dem Anhalten ist die Meldung jetzt erledigt: Eine andauernde Störung wird nach einer halben Stunde neu gemeldet, eine Entwarnung kommt nicht mehr. Dasselbe gilt, wenn Sie den Herzschlag auf 0 stellen. Nach einem Neustart des Dienstes oder einem Update gilt eine gemeldete Störung wie bisher als gemeldet.
+- **Behoben – Entwarnung ging verloren:** Ließ sich „wieder erreichbar“ in dem Augenblick nicht weitergeben, etwa weil der LoxBerry überlastet war, blieb die Entwarnung aus und der nächste Ausfall ebenfalls. Jetzt versucht es das Plugin erneut, erst nach einer Minute, dann in wachsendem Abstand bis zu einer Viertelstunde.
+- **Ansagen und SignalBot:** Hat sich eine Störung schon erledigt, bevor die Meldung hinausgeht, wird sie nicht mehr gesendet. Was während einer laufenden Ansage dazukommt, geht gleich danach hinaus und bleibt nicht liegen. Tritt dieselbe Störung nach einer Entwarnung bald wieder ein und hält an, kommt die zweite Meldung, sobald die eingestellte Sperre („Dieselbe Meldung frühestens wieder nach“) vorbei ist; bisher blieb sie aus. Wird eine Meldung eingeschaltet, während die Störung schon besteht, kommt sie nach der üblichen Wartezeit einmal; bisher blieb sie aus. Wer die Ansage ausschaltet, während eine Meldung noch auf das Ende der Sperre wartet, bekommt sie über SignalBot, sofern das eingeschaltet ist.
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
+- **SignalBot ohne Broker:** Ist der MQTT-Broker gerade nicht erreichbar, holt das Plugin die Meldung nach, sobald er wieder da ist, auch die Entwarnung. Bisher ging sie verloren.
+- **LoxBerry-Benachrichtigung geht nicht mehr verloren:** Nimmt der Webserver des LoxBerry sie gerade nicht an, etwa kurz nach einem Stromausfall, versucht es das Plugin später erneut. Sie zählt im LoxBerry jetzt als Meldung dieses Plugins; bisher zählte sie als Meldung des Systems. Danach richtet sich, ob der LoxBerry dazu eine E-Mail schickt.
+
 ## Neu in 0.9.63
 
 - **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: die Einstellungen, der Brückendienst und sein Lebenszeichen, die Verbindung zum Matter-Server, ob jedes angelernte Gerät erreichbar ist und, wenn eingeschaltet, ob die Matter-Bridge läuft. Zu sehen ist das in LoxBerry unter *Healthcheck*.

@@ -3077,26 +3077,31 @@ def abbild_stoerung(cfg: dict, fehler: str) -> None:
 _ZAEHLER: dict = {"n": 0}
 
 
-_ANSAGE_STAND = {}
+_ANSAGE_STAND = {}     # Anlass|Name -> [gestoert, letzter Ruf, Abstand zum naechsten (None: keiner mehr noetig)]
 
 
-def ansage_lage(anlass, gestoert, name="", frist=0):
+def ansage_lage(anlass, gestoert, name="", frist=0, luecke=600):
     """Seit 0.9.47: den Zustand eines Anlasses an mt_ansage.php geben. Ausgabeart, Nachtruhe, Sperre und Schalter prueft die gemeinsame Sprachausgabe.
-    Die Flanke und den ersten Lauf merkt die Bruecke. name: nur fuer die Unterscheidung, nie eine Geraetekennung im Satz. Ein Fehler stoert den Dienst nicht."""
+    Die Flanke und den ersten Lauf merkt die Bruecke. name: nur fuer die Unterscheidung, nie eine Geraetekennung im Satz. Ein Fehler stoert den Dienst nicht.
+    In jedem Takt rufen: Gestoert geht jede Minute hinaus, in Ordnung beim Wechsel und danach, bis die Bruecke geantwortet hat und nichts mehr wartet.
+    luecke: so viele Sekunden ohne Aufruf unterbrechen die Frist."""
     schluessel = anlass + "|" + name
     alt = _ANSAGE_STAND.get(schluessel)
     jetzt = time.monotonic()
-    if alt is not None and alt[0] == bool(gestoert) and (not gestoert or jetzt - alt[1] < 60):
+    neu = alt is None or alt[0] != bool(gestoert)
+    if not neu and (alt[2] is None or jetzt - alt[1] < alt[2]):
         return
-    _ANSAGE_STAND[schluessel] = (bool(gestoert), jetzt)
+    stand = _ANSAGE_STAND[schluessel] = [bool(gestoert), jetzt, 60 if neu or gestoert else min(900, 2 * alt[2])]
     pfad = os.path.dirname(os.path.abspath(__file__))
-    aufruf = ["php", os.path.join(pfad, "mt_ansage.php"), anlass, "1" if gestoert else "0", os.path.basename(pfad), name, str(int(frist))]
+    aufruf = ["php", os.path.join(pfad, "mt_ansage.php"), anlass, "1" if gestoert else "0", os.path.basename(pfad), name, str(int(frist)), str(int(luecke))]
 
     def laufen():
         try:
-            subprocess.run(aufruf, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=False)
+            antwort = subprocess.run(aufruf, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=False).stdout
         except (OSError, subprocess.SubprocessError):
-            pass
+            return
+        if b"ANSAGE;STAND=1" in antwort and not neu and not gestoert:
+            stand[2] = 60 if b";WARTET=1" in antwort else None
 
     threading.Thread(target=laufen, name="ansage", daemon=True).start()
 
@@ -3128,7 +3133,8 @@ def herzschlag_senden(cfg: dict, ok: int) -> None:
     # lebt. Die Prozessnummer allein beantwortet das nicht - ein Prozess kann
     # dastehen und nichts mehr tun.
     zustand_schreiben(herzschlag=int(time.time()), herzschlag_ok=int(ok))
-    ansage_lage("ausfall", not ok, "", 1800)     # nur der Ausfall, nie ein Taster oder Ereignis
+    # nur der Ausfall, nie ein Taster oder Ereignis
+    ansage_lage("ausfall", not ok, "", 1800, max(600, 3 * int(cfg["herzschlag"])))
     if not cfg.get("mqtt_ein"):
         return
     praefix = mqtt_praefix(cfg)

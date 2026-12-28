@@ -1111,15 +1111,15 @@ function mt_br_sperren($stufe, $zahl, $zeile)
            . ($ok ? '' : ' ACHTUNG: docker stop meldete einen Fehler.'));
     if ($war === null) {
         $p = mt_paths();
-        if (!function_exists('notify') && $p['home'] !== '' && is_file($p['home'] . '/libs/phplib/loxberry_log.php')) {
+        if (!function_exists('notify_ext') && $p['home'] !== '' && is_file($p['home'] . '/libs/phplib/loxberry_log.php')) {
             @include_once $p['home'] . '/libs/phplib/loxberry_log.php';
         }
-        if (function_exists('notify')) {
+        if (function_exists('notify_ext')) {
             $z = mt_br_zugang();
             /* bis 0.9.45: das erste Laden des SDK laeuft hier im Bereich dieser Funktion, loxberry_system.php setzt dabei $p (Zeile 18). Danach war $p['plugin'] leer,
              * notify_ext() verwarf die Meldung ("Notification: Missing parameters" auf stderr), und im Cron war es immer das erste Laden. */
             $p = mt_paths();
-            @notify($p['plugin'], 'bridge', sprintf(mt_t('BRIDGE.MELDUNG_GESPERRT'), $z['benutzer']), true);
+            meld_glocke(array('PACKAGE' => $p['plugin'], 'NAME' => 'bridge', 'MESSAGE' => sprintf(mt_t('BRIDGE.MELDUNG_GESPERRT'), $z['benutzer']), 'SEVERITY' => 3), $p['datadir']);
         }
     }
     return $ok ? 1 : 0;
